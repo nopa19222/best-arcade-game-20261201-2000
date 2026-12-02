@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AETHER BLOOM — an original arcade game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #05020f;
+    color: #eaf6ff;
+    font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 10px 0 18px;
+  }
+  #cabinet { width: 960px; max-width: 98vw; }
+  /* HUD: score at the top, lives in a corner, wave number opposite. */
+  #hud {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    padding: 6px 4px 8px; font-size: 15px; letter-spacing: 1px;
+  }
+  #hud .lives { color: #ff5d8f; font-size: 22px; letter-spacing: 2px; min-width: 110px; }
+  #hud .score-box { text-align: center; }
+  #hud .score-box .label { font-size: 11px; color: #8fa8c8; letter-spacing: 3px; }
+  #hud-score { font-size: 30px; font-weight: bold; color: #ffe9a3; line-height: 1.05; }
+  #hud .wave { color: #4dd8ff; font-size: 18px; font-weight: bold; min-width: 110px; text-align: right; }
+  #hud-sub { display: flex; justify-content: space-between; padding: 0 4px 6px; font-size: 13px; min-height: 18px; }
+  #hud-combo { color: #ffb347; font-weight: bold; }
+  #hud-timers { color: #7dff5e; }
+  #stage { position: relative; width: 960px; max-width: 98vw; aspect-ratio: 960 / 640; }
+  canvas { display: block; width: 100%; height: 100%; background: #0b0620; border: 2px solid #2a1a5e; border-radius: 6px; cursor: crosshair; }
+  #hud-message {
+    position: absolute; left: 0; right: 0; top: 42%;
+    text-align: center; font-size: 26px; font-weight: bold; color: #ffe9a3;
+    text-shadow: 0 0 18px rgba(255, 217, 77, 0.8); pointer-events: none;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: rgba(5, 2, 16, 0.78); border-radius: 6px; padding: 24px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h1 { font-size: 54px; color: #ffe9a3; text-shadow: 0 0 26px rgba(255, 217, 77, 0.65); letter-spacing: 4px; }
+  .overlay h2 { font-size: 40px; color: #ff5d8f; text-shadow: 0 0 22px rgba(255, 93, 143, 0.6); letter-spacing: 3px; }
+  .overlay p { margin: 10px 0; color: #cfe8ff; font-size: 15px; line-height: 1.7; max-width: 620px; }
+  .overlay .keys { color: #8fa8c8; font-size: 13px; }
+  .overlay .keys b { color: #ffe9a3; }
+  .big-score { font-size: 46px; color: #ffe9a3; font-weight: bold; margin: 6px 0 2px; }
+  .stat-line { color: #cfe8ff; font-size: 16px; margin: 2px 0; }
+  .stat-line b { color: #4dd8ff; }
+  button {
+    margin-top: 18px; padding: 13px 34px; font-family: inherit; font-size: 18px; font-weight: bold;
+    letter-spacing: 2px; color: #1b1030; background: #ffd94d; border: 0; border-radius: 6px; cursor: pointer;
+  }
+  button:hover { background: #ffe9a3; }
+  #bloom-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px 0; font-size: 12px; letter-spacing: 2px; color: #8fa8c8; }
+  #bloom-bar { flex: 1; height: 12px; background: #1b1030; border: 1px solid #2a1a5e; border-radius: 6px; overflow: hidden; }
+  #bloom-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ffb347, #fff3b0); transition: width 0.15s; }
+  #pause-hint { text-align: center; color: #5f7396; font-size: 12px; padding-top: 8px; }
+  #pause-hint.hidden { visibility: hidden; }
+  footer { color: #5f7396; font-size: 12px; padding-top: 6px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="cabinet">
+  <div id="hud">
+    <div class="lives" id="hud-lives" title="Lives">♥♥♥</div>
+    <div class="score-box">
+      <div class="label">SCORE</div>
+      <div id="hud-score">0</div>
+    </div>
+    <div class="wave" id="hud-wave">WAVE 1</div>
+  </div>
+  <div id="hud-sub">
+    <div id="hud-combo"></div>
+    <div id="hud-timers"></div>
+  </div>
+  <div id="stage">
+    <canvas id="game" width="960" height="640"></canvas>
+    <div id="hud-message"></div>
+    <div class="overlay" id="title-screen">
+      <h1>AETHER BLOOM</h1>
+      <p>Fly the last Lumen Moth through the Shade garden. Shoot the Shade mites,
+      gather their Bloom orbs, and when the meter is full press <b>E</b> for a
+      Bloom Burst that clears the sky. Dive low for orbs — risk pays.</p>
+      <p class="keys"><b>WASD / Arrows</b> fly &nbsp;·&nbsp; <b>Mouse</b> aim &nbsp;·&nbsp; <b>Click / Space</b> shoot
+      &nbsp;·&nbsp; <b>E</b> Bloom Burst &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> restart</p>
+      <p class="keys">Waves escalate: darters dive, spinners shoot back, bruisers soak hits —
+      every 5th wave the Thorn Queen blooms. Power-ups: <b>S</b>pread, <b>R</b>apid, s<b>H</b>ield, <b>M</b>agnet.</p>
+      <button id="start-button">▶ START GAME</button>
+    </div>
+    <div class="overlay hidden" id="game-over-screen">
+      <h2>GAME OVER</h2>
+      <p>The garden goes dark… but the bloom remembers.</p>
+      <div class="big-score" id="final-score">0</div>
+      <div class="stat-line">Wave reached: <b id="final-wave">1</b></div>
+      <div class="stat-line">Best score: <b id="best-score">0</b></div>
+      <button id="restart-button">↻ PLAY AGAIN</button>
+      <p class="keys" style="margin-top:14px">or press <b>Enter</b></p>
+    </div>
+  </div>
+  <div id="bloom-row">
+    <span>BLOOM</span>
+    <div id="bloom-bar"><div id="bloom-fill"></div></div>
+    <span>[E] BURST</span>
+  </div>
+  <div id="pause-hint">P pause · R restart · E Bloom Burst when the meter is full</div>
+  <footer>AETHER BLOOM — an original arcade game. No network, no files beyond this folder.</footer>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
